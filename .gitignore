@@ -1,0 +1,28 @@
+# Original Telegram chat export and raw media source files (kept local, excluded from Git)
+messages.html
+css/
+js/
+images/
+stickers/
+files/
+
+# Generated release APK output folder
+APK_Releases/
+*.apk
+
+# Expo / React Native build and dependency directories
+*/node_modules/
+*/android/
+*/ios/
+*/.expo/
+*/dist/
+*/web-build/
+*/.verify_dist/
+
+# Logs and OS junk
+npm-debug.*
+yarn-debug.*
+yarn-error.*
+*.log
+.DS_Store
+Thumbs.db

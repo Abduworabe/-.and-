@@ -1,0 +1,134 @@
+name: Build & Release 2 Offline Android APKs
+
+on:
+  push:
+    branches:
+      - main
+    tags:
+      - 'v*'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: android-apk-release-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-apk:
+    name: Build ${{ matrix.apk_name }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - dir: qawaid-al-arba-app
+            apk_name: Al-Qawaid-Al-Arba-Wolkite-v1.0.0.apk
+          - dir: usul-al-iman-app
+            apk_name: Usul-Al-Iman-Wolkite-v1.0.0.apk
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: "npm"
+          cache-dependency-path: "${{ matrix.dir }}/package-lock.json"
+
+      - name: Setup Java 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: "temurin"
+          java-version: "21"
+
+      - name: Accept Android SDK licenses
+        run: |
+          SDKMANAGER=$(command -v sdkmanager || echo "${ANDROID_HOME}/cmdline-tools/latest/bin/sdkmanager")
+          if [ -x "$SDKMANAGER" ]; then
+            yes | "$SDKMANAGER" --licenses > /dev/null 2>&1 || true
+          fi
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Install dependencies
+        working-directory: ${{ matrix.dir }}
+        run: npm ci
+
+      - name: Verify ESLint passes
+        working-directory: ${{ matrix.dir }}
+        run: ./node_modules/.bin/eslint .
+
+      - name: Run Expo Android Prebuild
+        working-directory: ${{ matrix.dir }}
+        run: CI=1 npx expo prebuild --platform android --non-interactive
+
+      - name: Configure Gradle memory and mobile architectures
+        working-directory: ${{ matrix.dir }}/android
+        run: |
+          if grep -q "^org.gradle.jvmargs=" gradle.properties; then
+            sed -i 's/^org\.gradle\.jvmargs=.*/org.gradle.jvmargs=-Xmx3072m -XX:MaxMetaspaceSize=768m/' gradle.properties
+          else
+            echo 'org.gradle.jvmargs=-Xmx3072m -XX:MaxMetaspaceSize=768m' >> gradle.properties
+          fi
+          if grep -q "^reactNativeArchitectures=" gradle.properties; then
+            sed -i 's/^reactNativeArchitectures=.*/reactNativeArchitectures=armeabi-v7a,arm64-v8a/' gradle.properties
+          else
+            echo 'reactNativeArchitectures=armeabi-v7a,arm64-v8a' >> gradle.properties
+          fi
+
+      - name: Build release APK
+        working-directory: ${{ matrix.dir }}/android
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleRelease --no-daemon --max-workers=2
+
+      - name: Stage release APK artifact
+        run: |
+          mkdir -p staged_apks
+          cp "${{ matrix.dir }}/android/app/build/outputs/apk/release/app-release.apk" "staged_apks/${{ matrix.apk_name }}"
+          ls -lh "staged_apks/${{ matrix.apk_name }}"
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: apk-${{ matrix.dir }}
+          path: staged_apks/${{ matrix.apk_name }}
+          if-no-files-found: error
+
+  publish-release:
+    name: Publish 2 APKs to GitHub Releases
+    needs: build-apk
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Download all built APKs
+        uses: actions/download-artifact@v4
+        with:
+          pattern: apk-*
+          merge-multiple: true
+          path: release_apks
+
+      - name: List downloadable APKs
+        run: ls -lh release_apks/
+
+      - name: Create / Update GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v1.0.0
+          name: Wolkite Offline Kitab Apps (Qawa'id Al-Arba' & Usul Al-Iman) v1.0.0
+          make_latest: true
+          body: |
+            Two standalone 100% offline Android APK releases for **Abu Zakariyya Muhammad Al-Wolqitiy** (`@selefiacom`):
+
+            1. **Al-Qawa'id Al-Arba' (`ቀዋዒዱል አርበዕ`)** — `Al-Qawaid-Al-Arba-Wolkite-v1.0.0.apk` (3 audio lessons + 8 Kitab pages & PDF)
+            2. **Kitab Usul Al-Iman (`ኡሱሉል ኢማን`)** — `Usul-Al-Iman-Wolkite-v1.0.0.apk` (26 audio lessons + 68 Kitab pages & PDF)
+
+            No internet connection is required after installing each APK.
+          files: |
+            release_apks/Al-Qawaid-Al-Arba-Wolkite-v1.0.0.apk
+            release_apks/Usul-Al-Iman-Wolkite-v1.0.0.apk
