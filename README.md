@@ -1,4 +1,4 @@
-﻿# -.and-
+# -.and-
 
 Two standalone, **100% offline** React Native (Expo) mobile applications built for the Islamic dars series taught by **Abu Zakariyya Muhammad Al-Wolqitiy (`አቡ ዘከሪያ ሙሀመድ አል-ወልቂጢይ`, `@selefiacom`)**. Each Kitab lives in its own completely independent app with bundled MP3 audio lessons, bundled high-resolution Kitab page images + original PDF export/share, bookmarks, completion tracking, listening stats, Paper/Sepia/Night reading themes, font sizing (`Compact` / `Normal` / `Large`), Amharic, Arabic & English UI localization with RTL support, and smooth touch-drag audio scrubbing.
 
